@@ -118,9 +118,8 @@ Rumus: `Bobot Soal = (Bobot % x bobot) / Poin TUGAS`
 
 - `Dockerfile` — Image `python:3.12-slim` (mengikuti referensi `P20`–`P23`).
 - `docker-compose.yaml` — Definisi 3 container (`node1`, `node2`, `node3`) pada `docker_network` dengan port `5041`, `5042`, `5043`.
-- `config.json` — Konfigurasi IP/hostname, port (`5041`, `5042`, `5043`), nama cabang (`Selatan`, `Barat`, `Timur`), serta data stok awal barang.
-- `node.py` — Server node cabang dengan konsensus Raft (`SimpleXMLRPCServer` + `ServerProxy`), forward `OrderItem` dari Follower ke Leader, event bus internal `StockUpdated`, serta persistensi lokal JSON/JSONL.
-- `client.py` — Aplikasi client kasir berbasis CMD (`OrderItem`, `status`, `use`).
+- `node.py` — Server node cabang dengan array `NODES`, konsensus Raft (`SimpleXMLRPCServer` + `ServerProxy`), forward `OrderItem` dari Follower ke Leader, event bus internal `StockUpdated`, serta persistensi lokal JSON/JSONL.
+- `client.py` — Aplikasi client kasir berbasis CMD (`OrderItem`, `status`, `use`) dengan array `NODES`.
 - `data/` — Direktori otomatis yang menyimpan `<node_id>_state.json` (term, log Raft, commit index, stok terakhir) dan `<node_id>_history.jsonl` (riwayat commit).
 
 ### Library yang Digunakan (Sesuai Referensi P20–P23)
@@ -131,49 +130,36 @@ Seluruh kode hanya menggunakan library standar Python yang terdapat pada folder 
 - `random`, `socket`, `threading`, `time` (pola Raft loop, hostname, lock, dan scheduler dari P20 & P23)
 - `xmlrpc.client` (`ServerProxy`, `Transport`) dan `xmlrpc.server` (`SimpleXMLRPCServer`) (komunikasi RPC dari P20–P23)
 
-### Konfigurasi IP
+### Konfigurasi Alamat IP (Array `NODES`)
 
-1. **Menjalankan di 1 PC dengan Docker Compose (default)**:
-   File `config.json` sudah dikonfigurasi menggunakan nama layanan Docker (`"node1"`, `"node2"`, `"node3"`):
-   ```json
-   {
-     "nodes": {
-       "node1": { "branch": "Selatan", "host": "node1", "port": 5041 },
-       "node2": { "branch": "Barat",   "host": "node2", "port": 5042 },
-       "node3": { "branch": "Timur",   "host": "node3", "port": 5043 }
-     },
-     "initial_stock": {
-       "BarangA": 50,
-       "BarangB": 30,
-       "BarangC": 20
-     }
-   }
-   ```
+Daftar node dan IP masing-masing PC didefinisikan langsung dalam array `NODES` di `node.py` dan `client.py`:
 
-2. **Menjalankan di 3 Laptop/PC Berbeda (Docker di tiap PC)**:
-   Edit `config.json` di ketiga PC dengan alamat IP LAN masing-masing PC pada jaringan yang sama (misal `192.168.1.11`, `192.168.1.12`, `192.168.1.13`), lalu pastikan firewall tiap PC mengizinkan port TCP `5041`, `5042`, dan `5043`.
+```python
+NODES = [
+    {"id": "node1", "branch": "Selatan", "host": "192.168.5.47", "port": 5041},
+    {"id": "node2", "branch": "Barat",   "host": "192.168.5.59", "port": 5042},
+    {"id": "node3", "branch": "Timur",   "host": "192.168.5.31", "port": 5043},
+]
+```
 
-### Cara Menjalankan (Docker Compose)
+Pastikan firewall pada masing-masing PC mengizinkan trafik TCP masuk pada port `5041` (PC Selatan), `5042` (PC Barat), dan `5043` (PC Timur).
 
-1. **Build dan nyalakan container**:
-   - Jika di **1 PC**:
-     ```bash
-     docker compose up -d --build node1 node2 node3
-     ```
-   - Jika di **3 PC berbeda** (jalankan sesuai cabang masing-masing):
-     - PC 1 (Selatan): `docker compose up -d --build node1`
-     - PC 2 (Barat): `docker compose up -d --build node2`
-     - PC 3 (Timur): `docker compose up -d --build node3`
+### Cara Menjalankan (Docker Compose di 3 PC)
 
-2. **Jalankan server node di tiap container** (buka 3 terminal):
-   - Terminal 1: `docker exec -it node1 python3 node.py node1`
-   - Terminal 2: `docker exec -it node2 python3 node.py node2`
-   - Terminal 3: `docker exec -it node3 python3 node.py node3`
+1. **Build dan nyalakan container** di masing-masing PC sesuai cabangnya:
+   - PC 1 (`192.168.5.47` / Selatan): `docker compose up -d --build node1`
+   - PC 2 (`192.168.5.59` / Barat): `docker compose up -d --build node2`
+   - PC 3 (`192.168.5.31` / Timur): `docker compose up -d --build node3`
+
+2. **Jalankan server node di tiap PC**:
+   - PC 1: `docker exec -it node1 python3 node.py node1`
+   - PC 2: `docker exec -it node2 python3 node.py node2`
+   - PC 3: `docker exec -it node3 python3 node.py node3`
 
    *(Argumen `node1`/`node2`/`node3` boleh dihilangkan di dalam container karena otomatis mendeteksi hostname container.)*
    Dalam ~2 detik, sistem otomatis memilih 1 `Leader` dan 2 `Follower`.
 
-3. **Jalankan aplikasi client kasir (CMD)** dari salah satu container:
+3. **Jalankan aplikasi client kasir (CMD)** dari salah satu PC:
    - Mode interaktif:
      ```bash
      docker exec -it node1 python3 client.py node1
@@ -195,7 +181,7 @@ Seluruh kode hanya menggunakan library standar Python yang terdapat pada folder 
 
 ### Asumsi
 
-1. **Daftar barang & stok awal**: Didefinisikan di `config.json` (`BarangA: 50`, `BarangB: 30`, `BarangC: 20`) karena soal tidak menetapkan daftar SKU spesifik.
+1. **Daftar barang & stok awal**: Didefinisikan di `INITIAL_STOCK` pada `node.py` (`BarangA: 50`, `BarangB: 30`, `BarangC: 20`) karena soal tidak menetapkan daftar SKU spesifik.
 2. **Forward vs Redirect**: Ketika kasir mengirim `OrderItem` ke `Follower`, node `Follower` meneruskan (*forward*) RPC `order_item` secara langsung ke `Leader` dan mengembalikan hasilnya ke client kasir.
 3. **Pemilihan `EventBus` internal**: Event `StockUpdated` dijalankan melalui pub-sub internal berbasis `threading` di setiap node saat `commit_index` diterapkan, sesuai spesifikasi agar setiap node memicu event internal secara otomatis setelah commit.
 4. **Identitas node**: Dapat diberikan via argumen CLI (`node1`, `node2`, `node3`) atau otomatis dari `hostname` container Docker (`socket.gethostname()`).

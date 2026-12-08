@@ -103,43 +103,36 @@ class EventBus:
                     print(f"[EVENT-ERROR] {err}", flush=True)
 
 
-def load_config():
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
-def resolve_node_id(raw_id, nodes):
+def resolve_node_id(raw_id, nodes_map):
     key = raw_id.strip()
-    if key in nodes:
+    if key in nodes_map:
         return key
     mapped = NODE_ALIASES.get(key.lower())
-    if mapped and mapped in nodes:
+    if mapped and mapped in nodes_map:
         return mapped
-    raise ValueError(f"Node '{raw_id}' tidak ditemukan di config.json. Pilihan: {list(nodes.keys())}")
+    raise ValueError(f"Node '{raw_id}' tidak ditemukan. Pilihan: {list(nodes_map.keys())}")
 
 
-CONFIG = load_config()
-NODES = CONFIG["nodes"]
-INITIAL_STOCK = {k: int(v) for k, v in CONFIG["initial_stock"].items()}
+NODES_MAP = {n["id"]: n for n in NODES}
 
 raw_node_id = sys.argv[1] if len(sys.argv) >= 2 else (os.getenv("NODE_ID") or socket.gethostname())
 try:
-    NODE_ID = resolve_node_id(raw_node_id, NODES)
+    NODE_ID = resolve_node_id(raw_node_id, NODES_MAP)
 except ValueError as err:
     print(f"{err}\nPenggunaan: python3 node.py <node1|node2|node3>", flush=True)
     sys.exit(1)
-NODE_CFG = NODES[NODE_ID]
+NODE_CFG = NODES_MAP[NODE_ID]
 BRANCH_NAME = NODE_CFG["branch"]
 PORT = int(NODE_CFG["port"])
 
 PEERS = {
-    nid: f"http://{cfg['host']}:{cfg['port']}"
-    for nid, cfg in NODES.items()
-    if nid != NODE_ID
+    n["id"]: f"http://{n['host']}:{n['port']}"
+    for n in NODES
+    if n["id"] != NODE_ID
 }
 ALL_URLS = {
-    nid: f"http://{cfg['host']}:{cfg['port']}"
-    for nid, cfg in NODES.items()
+    n["id"]: f"http://{n['host']}:{n['port']}"
+    for n in NODES
 }
 QUORUM = (len(NODES) // 2) + 1
 
