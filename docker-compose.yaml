@@ -1,0 +1,43 @@
+networks:
+  docker_network:
+    driver: bridge
+
+services:
+  node1:
+    build: .
+    container_name: node1
+    hostname: node1
+    tty: true
+    stdin_open: true
+    ports:
+      - "5041:5041"
+    volumes:
+      - .:/app
+    networks:
+      - docker_network
+
+  node2:
+    build: .
+    container_name: node2
+    hostname: node2
+    tty: true
+    stdin_open: true
+    ports:
+      - "5042:5042"
+    volumes:
+      - .:/app
+    networks:
+      - docker_network
+
+  node3:
+    build: .
+    container_name: node3
+    hostname: node3
+    tty: true
+    stdin_open: true
+    ports:
+      - "5043:5043"
+    volumes:
+      - .:/app
+    networks:
+      - docker_network

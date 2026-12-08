@@ -1,0 +1,24 @@
+{
+  "nodes": {
+    "node1": {
+      "branch": "Selatan",
+      "host": "node1",
+      "port": 5041
+    },
+    "node2": {
+      "branch": "Barat",
+      "host": "node2",
+      "port": 5042
+    },
+    "node3": {
+      "branch": "Timur",
+      "host": "node3",
+      "port": 5043
+    }
+  },
+  "initial_stock": {
+    "BarangA": 50,
+    "BarangB": 30,
+    "BarangC": 20
+  }
+}
