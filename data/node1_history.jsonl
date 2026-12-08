@@ -1,0 +1,5 @@
+{"index": 1, "term": 148, "tx_id": "TX-1796696357486-766", "item": "BarangA", "qty": 2, "source_branch": "Barat", "stock_after": {"BarangA": 48, "BarangB": 30, "BarangC": 20}}
+{"index": 2, "term": 150, "tx_id": "TX-1796696600957-795", "item": "BarangA", "qty": 2, "source_branch": "Selatan", "stock_after": {"BarangA": 46, "BarangB": 30, "BarangC": 20}}
+{"index": 3, "term": 151, "tx_id": "TX-1796696614533-955", "item": "BarangA", "qty": 2, "source_branch": "Selatan", "stock_after": {"BarangA": 44, "BarangB": 30, "BarangC": 20}}
+{"index": 4, "term": 160, "tx_id": "TX-1796696853783-961", "item": "BarangA", "qty": 2, "source_branch": "Selatan", "stock_after": {"BarangA": 42, "BarangB": 30, "BarangC": 20}}
+{"index": 5, "term": 161, "tx_id": "TX-1796696892041-497", "item": "BarangA", "qty": 2, "source_branch": "Selatan", "stock_after": {"BarangA": 40, "BarangB": 30, "BarangC": 20}}

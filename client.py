@@ -55,22 +55,66 @@ def get_proxy(nodes, node_id, timeout=4.0):
     )
 
 
+def find_active_leader(nodes, exclude=None):
+    """Cari node Leader yang aktif; jika belum ada Leader, kembalikan node hidup pertama."""
+    fallback = None
+    for nid in nodes:
+        if nid == exclude:
+            continue
+        try:
+            st = get_proxy(nodes, nid, timeout=1.5).status()
+            if st.get("role") == "Leader":
+                return nid, True
+            leader_hint = st.get("leader")
+            if leader_hint and leader_hint in nodes and leader_hint != exclude:
+                try:
+                    lst = get_proxy(nodes, leader_hint, timeout=1.5).status()
+                    if lst.get("role") == "Leader":
+                        return leader_hint, True
+                except Exception:
+                    pass
+            if fallback is None:
+                fallback = nid
+        except Exception:
+            continue
+    return fallback, False
+
+
 def send_order(nodes, target_node, item, qty):
     tx_id = f"TX-{int(time.time() * 1000)}-{random.randint(100, 999)}"
-    branch = nodes[target_node]["branch"]
+    source_branch = nodes[target_node]["branch"]
 
     for attempt in range(1, 5):
         try:
             proxy = get_proxy(nodes, target_node, timeout=5.0)
-            res = proxy.order_item(tx_id, item, int(qty), branch)
+            res = proxy.order_item(tx_id, item, int(qty), source_branch)
         except Exception as err:
-            print(f"[ERROR] Gagal terhubung ke {target_node} ({branch}): {err}")
-            return False
+            print(f"[WARN] Gagal terhubung ke {target_node} ({nodes[target_node]['branch']}): {err}")
+            new_node, is_leader = find_active_leader(nodes, exclude=target_node)
+            if new_node:
+                target_node = new_node
+                if is_leader:
+                    print(f"[FAILOVER] Otomatis beralih ke Leader {target_node} ({nodes[target_node]['branch']}).")
+                else:
+                    print(f"[INFO] Leader baru sedang dipilih, mencoba via {target_node}...")
+                    time.sleep(1.2)
+                continue
+            if attempt < 4:
+                print(f"[INFO] Belum ada node aktif yang merespons. Mencoba ulang ({attempt}/3)...")
+                time.sleep(1.2)
+                continue
+            print("[ERROR] Semua node cabang tidak merespons.")
+            return False, target_node
 
         status_code = res.get("status")
         if status_code in ("NO_LEADER", "LEADER_UNREACHABLE") and attempt < 4:
             print(f"[INFO] {res.get('message')} Mencoba ulang ({attempt}/3)...")
-            time.sleep(1.2)
+            new_node, is_leader = find_active_leader(nodes)
+            if is_leader and new_node:
+                target_node = new_node
+                print(f"[FAILOVER] Otomatis beralih ke Leader {target_node} ({nodes[target_node]['branch']}).")
+            else:
+                time.sleep(1.2)
             continue
 
         if res.get("ok"):
@@ -83,14 +127,14 @@ def send_order(nodes, target_node, item, qty):
                 f"  Kuorum  : {res.get('acks', '-')}/{res.get('total_nodes', len(nodes))} (min {res.get('quorum', 2)})\n"
                 f"  Stok    : {res.get('stock')}"
             )
-            return True
+            return True, target_node
 
         print(f"[GAGAL] {status_code}: {res.get('message')}")
         if "stock" in res:
             print(f"  Stok saat ini: {res['stock']}")
-        return False
+        return False, target_node
 
-    return False
+    return False, target_node
 
 
 def show_status(nodes, target_node=None):
@@ -136,7 +180,7 @@ def main():
     if args:
         cmd = args[0].lower()
         if cmd == "orderitem" and len(args) == 3:
-            ok = send_order(nodes, default_node, args[1], args[2])
+            ok, _ = send_order(nodes, default_node, args[1], args[2])
             sys.exit(0 if ok else 1)
         elif cmd == "status":
             show_status(nodes)
@@ -178,7 +222,7 @@ def main():
             else:
                 print(f"Node '{parts[1]}' tidak dikenal. Pilihan: {list(nodes.keys())}")
         elif cmd == "orderitem" and len(parts) == 3:
-            send_order(nodes, current_node, parts[1], parts[2])
+            _, current_node = send_order(nodes, current_node, parts[1], parts[2])
         else:
             print("Perintah tidak valid. Ketik 'OrderItem <barang> <jumlah>', 'status', 'use <node>', atau 'help'.")
 
